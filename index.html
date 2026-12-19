@@ -132,7 +132,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--main);margin:0}.cus{
    <div id="top">
     <button class="ib" data-a="side" aria-label="ซ่อนหรือแสดงรายการหน้า"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M10 5v14"/></svg></button>
     <input id="title" aria-label="ชื่อหน้า" maxlength="120" autocomplete="off">
-    <span id="stat" class="small hidewide" role="status"></span>
+    <button id="stat" class="small hidewide" data-a="sync" aria-live="polite" disabled></button>
     <button class="ib" id="pin" data-a="pin" aria-label="ปักหมุด"><svg class="i" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button>
     <button class="pill" id="tagb" data-a="tags">แท็ก</button>
     <button class="pill" data-a="paper">กระดาษ</button>
@@ -154,7 +154,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--main);margin:0}.cus{
 <script>
 {
 'use strict';
-const VERSION='1.2', UPDATED='19 ธันวาคม 2569', TRIAL=!!window.claude;
+const VERSION='1.3', CLIENT_ID='197505383590-op149avovgft6ohauc62jjni57indp4a.apps.googleusercontent.com', UPDATED='19 ธันวาคม 2569', TRIAL=!!window.claude;
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const ICON={file:'<path d="M17 8l-7 7a2.500 2.500 0 0 0 3.500 3.500l7-7a4.500 4.500 0 0 0-6.500-6.500l-7 7a6.500 6.500 0 0 0 9 9" transform="translate(-1.500 -1.500)"/>',search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.500 4.500"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',text:'<path d="M5 7V4h14v3M12 4v16M9 20h6"/>',check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 5-6"/>',img:'<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 2-2 5 5"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',pin:'<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',bin:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',back:'<path d="M14 6l-6 6 6 6"/>',
@@ -175,28 +175,34 @@ let toastT;function toast(m,err){const t=$('#toast');t.textContent=m;t.className
 
 /* ---------- ที่เก็บในเครื่อง ---------- */
 let db;const KINDS=['books','tabs','pages'];
-const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('my-notebook',2);r.onupgradeneeded=e=>{const d=r.result;if(e.oldVersion<1){KINDS.forEach(k=>d.createObjectStore(k,{keyPath:'id'}));d.createObjectStore('strokes',{keyPath:'id'}).createIndex('page','page')}
- if(e.oldVersion<2){d.createObjectStore('items',{keyPath:'id'});d.createObjectStore('files',{keyPath:'id'});const t=d.createObjectStore('tags',{keyPath:'id'});['ด่วน','ลูกค้า','ไอเดีย','รอติดตาม'].forEach((n,i)=>t.put({id:'tag-'+(i+1),name:n,color:i,upd:0}))}};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result)};r.onerror=()=>no(r.error)});
+const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('my-notebook',3);r.onupgradeneeded=e=>{const d=r.result;if(e.oldVersion<1){KINDS.forEach(k=>d.createObjectStore(k,{keyPath:'id'}));d.createObjectStore('strokes',{keyPath:'id'}).createIndex('page','page')}
+ if(e.oldVersion<2){d.createObjectStore('items',{keyPath:'id'});d.createObjectStore('files',{keyPath:'id'});const t=d.createObjectStore('tags',{keyPath:'id'});['ด่วน','ลูกค้า','ไอเดีย','รอติดตาม'].forEach((n,i)=>t.put({id:'tag-'+(i+1),name:n,color:i,upd:0}))}
+ if(e.oldVersion<3)d.createObjectStore('sync',{keyPath:'id'})};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result)};r.onerror=()=>no(r.error)});
 const tx=(stores,fn)=>new Promise((ok,no)=>{const t=db.transaction(stores,'readwrite');t.oncomplete=()=>ok();t.onabort=t.onerror=()=>no(t.error);fn(t)});
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const all=k=>req(db.transaction(k).objectStore(k).getAll());
 const strokesOf=p=>req(db.transaction('strokes').objectStore('strokes').index('page').getAll(p)).then(a=>a.sort((x,y)=>x.z-y.z));
 let pending=0,failed=false;
-async function save(stores,fn){pending++;stat();try{await tx(stores,fn)}catch(e){failed=true;toast('บันทึกลงเครื่องไม่ได้ พื้นที่อาจเต็ม กรุณาสำรองข้อมูลก่อนปิดแอป',1)}pending--;stat()}
-const stat=()=>$('#stat').textContent=failed?'บันทึกไม่สำเร็จ':pending?'กำลังบันทึก':'บันทึกในเครื่องแล้ว';
+async function save(stores,fn){pending++;stat();try{await tx(stores,fn)}catch(e){failed=true;toast('บันทึกลงเครื่องไม่ได้ พื้นที่อาจเต็ม กรุณาสำรองข้อมูลก่อนปิดแอป',1)}pending--;stat();if(!failed)later()}
+const stat=()=>{const t=failed?'บันทึกไม่สำเร็จ':pending?'กำลังบันทึก':S.on?syncText():'บันทึกในเครื่องแล้ว',e=$('#stat');e.textContent=t;e.disabled=!S.on;const x=$('#railsync');if(x){x.textContent=S.on?syncText():'โน้ตอยู่ในเครื่องนี้เท่านั้น';x.disabled=!S.on}};
+const S={on:false,mail:'',last:0,root:'',err:'',msg:''},SY=new Map;let GONE={};
 const D={books:[],tabs:[],pages:[],items:[],tags:[]}, META=['books','tabs','pages','tags'], EVERY=[...META,'items','strokes','files'];
 const itemsOf=p=>D.items.filter(i=>i.page===p);
-const put=(k,o,touch=1)=>{if(touch)o.upd=Date.now();if(!D[k].includes(o))D[k].push(o);return save([k],t=>t.objectStore(k).put(o))};
+const modOf=o=>o.mod??o.upd??o.made??0, bump=o=>o.mod=Math.max(Date.now(),modOf(o)+1);
+const put=(k,o,touch=1,local=0)=>{if(touch)o.upd=Date.now();if(!local)bump(o);if(!D[k].includes(o))D[k].push(o);return save([k],t=>t.objectStore(k).put(o))};
 const get=(k,i)=>D[k].find(x=>x.id===i);
 const by=(a,b)=>a.ord-b.ord;
 const tabsOf=b=>D.tabs.filter(t=>t.book===b&&!t.del).sort(by), pagesOf=t=>D.pages.filter(p=>p.tab===t&&!p.del).sort(by);
 const alive=p=>{const t=get('tabs',p.tab),b=t&&get('books',t.book);return !p.del&&t&&!t.del&&b&&!b.del};
 const live=()=>D.pages.filter(alive);
 const date=n=>{const d=new Date(n),now=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(now)-day(d))/864e5);const h=d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});return k===0?'วันนี้ '+h:k===1?'เมื่อวาน '+h:d.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'2-digit'})};
-async function purge(gone){const t=new Set,p=new Set,b=new Set;for(const [k,o] of gone)(k==='books'?b:k==='tabs'?t:p).add(o.id);
+async function purge(gone,quiet){const t=new Set,p=new Set,b=new Set;for(const [k,o] of gone)(k==='books'?b:k==='tabs'?t:p).add(o.id);
  D.tabs.forEach(x=>b.has(x.book)&&t.add(x.id));D.pages.forEach(x=>t.has(x.tab)&&p.add(x.id));
+ if(!quiet)for(const i of[...b,...t,...p])GONE[i]=Date.now();
+ await removeIds(b,t,p)}
+async function removeIds(b,t,p){
  const it=D.items.filter(i=>p.has(i.page));D.items=D.items.filter(i=>!p.has(i.page));
- await save(EVERY,x=>{it.forEach(i=>{x.objectStore('items').delete(i.id);if(i.file)x.objectStore('files').delete(i.file)});b.forEach(i=>x.objectStore('books').delete(i));t.forEach(i=>x.objectStore('tabs').delete(i));
+ await save([...EVERY,'sync'],x=>{x.objectStore('sync').put({id:'gone',list:GONE});p.forEach(i=>{SY.delete(i);x.objectStore('sync').delete(i)});it.forEach(i=>{x.objectStore('items').delete(i.id);if(i.file)x.objectStore('files').delete(i.file)});b.forEach(i=>x.objectStore('books').delete(i));t.forEach(i=>x.objectStore('tabs').delete(i));
   p.forEach(i=>{x.objectStore('pages').delete(i);x.objectStore('strokes').index('page').openKeyCursor(IDBKeyRange.only(i)).onsuccess=e=>{const c=e.target.result;if(c){x.objectStore('strokes').delete(c.primaryKey);c.continue()}}})});
  D.books=D.books.filter(x=>!b.has(x.id));D.tabs=D.tabs.filter(x=>!t.has(x.id));D.pages=D.pages.filter(x=>!p.has(x.id))}
 
@@ -220,7 +226,7 @@ let where='home';
 function home(){
  cur=null;$('#edit').hidden=true;$('#home').hidden=false;
  const bins=KINDS.reduce((n,k)=>n+D[k].filter(x=>x.del).length,0),pins=live().filter(p=>p.pin).length;
- $('#rail').innerHTML=`<h1>My Notebook</h1>`+[['home','หน้าแรก',''],['search','ค้นหา',''],['pin','ปักหมุด',pins||''],['meet','ประชุมเดือนนี้',live().filter(isMeet).length||''],['todo','งานค้าง',todos().length||''],['bin','ถังขยะ',bins||''],['set','ตั้งค่าและสำรอง','']].map(([k,l,n])=>`<button data-a="go" data-v="${k}" class="${where===k&&!F.tag?'on':''}" aria-label="${l}">${ic({meet:'cal',todo:'check'}[k]||k)}<span>${l}</span><span class="small">${n}</span></button>`).join('')+`<p class="small" style="padding:14px 12px 4px;font-weight:600">แท็ก</p>`+D.tags.filter(t=>!t.del).map(t=>`<button data-a="tagGo" data-v="${t.id}" class="${where==='search'&&F.tag===t.id?'on':''}" aria-label="แท็ก ${esc(t.name)}" style="height:40px"><i style="width:14px;height:14px;border-radius:5px;background:${TAGC[t.color]};flex:none"></i><span>${esc(t.name)}</span><span class="small">${live().filter(p=>p.tags?.includes(t.id)).length||''}</span></button>`).join('')+`<p class="small" style="margin-top:auto;padding:12px">โน้ตอยู่ในเครื่องนี้เท่านั้น</p>`;
+ $('#rail').innerHTML=`<h1>My Notebook</h1>`+[['home','หน้าแรก',''],['search','ค้นหา',''],['pin','ปักหมุด',pins||''],['meet','ประชุมเดือนนี้',live().filter(isMeet).length||''],['todo','งานค้าง',todos().length||''],['bin','ถังขยะ',bins||''],['set','ตั้งค่าและสำรอง','']].map(([k,l,n])=>`<button data-a="go" data-v="${k}" class="${where===k&&!F.tag?'on':''}" aria-label="${l}">${ic({meet:'cal',todo:'check'}[k]||k)}<span>${l}</span><span class="small">${n}</span></button>`).join('')+`<p class="small" style="padding:14px 12px 4px;font-weight:600">แท็ก</p>`+D.tags.filter(t=>!t.del).map(t=>`<button data-a="tagGo" data-v="${t.id}" class="${where==='search'&&F.tag===t.id?'on':''}" aria-label="แท็ก ${esc(t.name)}" style="height:40px"><i style="width:14px;height:14px;border-radius:5px;background:${TAGC[t.color]};flex:none"></i><span>${esc(t.name)}</span><span class="small">${live().filter(p=>p.tags?.includes(t.id)).length||''}</span></button>`).join('')+`<button class="small" id="railsync" data-a="sync" style="margin-top:auto;height:auto;min-height:44px;padding:8px 12px;display:block"></button>`;stat();
  const v=$('#view');
  if(where==='bin')return v.innerHTML=bin();
  if(where==='set')return setView();
@@ -265,9 +271,10 @@ function results(){const l=find(),q=norm(F.q.trim());if(!l.some(x=>x.p.id===F.at
 function bin(){const l=KINDS.flatMap(k=>D[k].filter(x=>x.del).map(o=>[k,o])).sort((a,b)=>b[1].del-a[1].del),n={books:'สมุด',tabs:'แท็บ',pages:'หน้า'};
  return `<div class="head"><h2>ถังขยะ</h2>${l.length?'<button class="pill" data-a="emptyBin">ลบถาวรทั้งหมด</button>':''}</div><p class="small" style="margin-bottom:16px">เก็บไว้ 30 วันหลังลบ แล้วลบถาวรให้เอง</p>`+(l.length?l.map(([k,o])=>`<div class="row"><div><b>${esc(o.name)}</b><br><span class="small">${n[k]}, เหลือ ${Math.max(0,Math.ceil(30-(Date.now()-o.del)/864e5))} วัน</span></div><button class="pill" style="background:#E6F1F8" data-a="restore" data-k="${k}" data-v="${o.id}">กู้คืน</button></div>`).join(''):'<div class="empty">ไม่มีอะไรในถังขยะ</div>')}
 async function setView(){const v=$('#view');let m='';try{const e=await navigator.storage.estimate(),k=await navigator.storage.persisted();m=`ใช้พื้นที่ ${(e.usage/1048576).toFixed(1)} MB${k?' เบราว์เซอร์จะไม่ลบข้อมูลนี้เอง':' เบราว์เซอร์อาจลบข้อมูลได้ถ้าเครื่องเต็ม จึงควรสำรองบ่อยๆ'}`}catch{}
- if(where!=='set')return;
+ if(where!=='set')return;if(CLIENT_ID.endsWith('.apps.googleusercontent.com')&&navigator.onLine)loadGis().catch(()=>{});
  v.innerHTML=`<div class="head"><h2>ตั้งค่าและสำรอง</h2></div>
- <div class="box"><b>สำรองข้อมูล</b><p>ช่วงนี้โน้ตอยู่ในเครื่องนี้เท่านั้น ควรบันทึกไฟล์สำรองเก็บไว้ใน Google Drive ทุกสัปดาห์</p><p class="small">${m}</p>${`<div class="foot"><button class="pill main" data-a="backup">บันทึกไฟล์สำรอง</button><button class="pill" data-a="pick">นำเข้าไฟล์สำรอง</button></div>`}<input type="file" id="file" accept=".json,application/json" hidden></div>
+ ${CLIENT_ID.endsWith('.apps.googleusercontent.com')?`<div class="box"><b>Google Drive</b>${S.on?`<p>เชื่อมกับ ${esc(S.mail||'')}<br><span class="small">${S.last?'ซิงค์ล่าสุด '+date(S.last):'ยังไม่เคยซิงค์'}</span></p><div class="foot"><button class="pill main" data-a="sync">ซิงค์ตอนนี้</button>${S.root?`<a class="pill" style="color:inherit;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${encodeURIComponent(S.root)}">เปิดโฟลเดอร์</a>`:''}<button class="pill" data-a="unlink">เลิกเชื่อม</button></div>`:`<p>เก็บโน้ต รูป และไฟล์แนบใน Google Drive ของคุณ และเปิดได้จากทุกเครื่อง แอปเห็นเฉพาะไฟล์ที่แอปสร้างเอง</p><button class="pill main" data-a="link">เชื่อม Google Drive</button>`}</div>`:''}
+ <div class="box"><b>สำรองข้อมูล</b><p>${S.on?'ไฟล์สำรองช่วยได้ถ้าลบโน้ตผิดแล้วซิงค์ไปแล้ว ควรเก็บไว้เดือนละครั้ง':'ช่วงนี้โน้ตอยู่ในเครื่องนี้เท่านั้น ควรบันทึกไฟล์สำรองเก็บไว้ใน Google Drive ทุกสัปดาห์'}</p><p class="small">${m}</p>${`<div class="foot"><button class="pill main" data-a="backup">บันทึกไฟล์สำรอง</button><button class="pill" data-a="pick">นำเข้าไฟล์สำรอง</button></div>`}<input type="file" id="file" accept=".json,application/json" hidden></div>
  <div class="box"><b>การเขียน</b><label style="display:flex;gap:12px;align-items:center;min-height:44px"><input type="checkbox" id="finger" style="width:24px;height:24px;accent-color:var(--main)" ${P.finger?'checked':''}> เขียนด้วยนิ้วได้ (ปิดไว้เมื่อใช้ S Pen)</label></div>
  <div class="box"><b>เกี่ยวกับแอป</b><p class="small">My Notebook รุ่น ${VERSION}<br>อัปเดต: ${UPDATED}</p></div>`;
  $('#finger').onchange=e=>{P.finger=e.target.checked;keep()};$('#file').onchange=e=>restoreFile(e.target.files[0])}
@@ -279,24 +286,26 @@ const unb64=u=>{const[h,d]=u.split(','),m=/^data:([\w.+-]+\/[\w.+-]+)?(?:;[^,]*)
 async function backup(){toast('กำลังเตรียมไฟล์สำรอง');const parts=[`{"app":"my-notebook","v":2,"at":${Date.now()}`];for(const k of[...META,'items'])parts.push(`,"${k}":`+JSON.stringify(D[k]));parts.push(',"strokes":'+JSON.stringify(await all('strokes')),',"files":[');
  let n=0;for(const f of await all('files'))parts.push((n++?',':'')+JSON.stringify({id:f.id,data:await b64(f.blob)}));parts.push(']}');await saveFile(new Blob(parts,{type:'application/json'}),`MyNotebook-${stamp()}.json`);toast('บันทึกไฟล์สำรองแล้ว อยู่ในโฟลเดอร์ดาวน์โหลด')}
 const num=Number.isFinite;
+const okStroke=s=>s&&typeof s.id==='string'&&typeof s.page==='string'&&Array.isArray(s.pts)&&s.pts.length%3===0&&s.pts.every(num);
+const okItem=i=>i&&typeof i.id==='string'&&typeof i.page==='string'&&num(i.x)&&num(i.y)&&num(i.w)&&(i.type==='text'?typeof i.text==='string'&&num(i.size):i.type==='check'?Array.isArray(i.rows)&&i.rows.every(r=>typeof r.t==='string'):i.type==='file'?typeof i.name==='string'&&num(i.bytes):i.type==='img'&&num(i.h));
 async function restoreFile(f){if(!f)return;let o,files;try{o=JSON.parse(await f.text());o.items??=[];o.tags??=[];o.files??=[];if(o.app!=='my-notebook'||!EVERY.every(k=>Array.isArray(o[k])&&o[k].every(x=>x&&typeof x.id==='string')))throw 0;
-  if(!o.strokes.every(s=>typeof s.page==='string'&&Array.isArray(s.pts)&&s.pts.length%3===0&&s.pts.every(num)))throw 0;
-  if(!o.items.every(i=>typeof i.page==='string'&&num(i.x)&&num(i.y)&&num(i.w)&&(i.type==='text'?typeof i.text==='string'&&num(i.size):i.type==='check'?Array.isArray(i.rows)&&i.rows.every(r=>typeof r.t==='string'):i.type==='file'?typeof i.name==='string'&&num(i.bytes):i.type==='img'&&num(i.h))))throw 0;
+  if(!o.strokes.every(okStroke)||!o.items.every(okItem))throw 0;
   files=o.files.map(x=>({id:x.id,blob:unb64(x.data)}))}catch{return toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ My Notebook หรือไฟล์เสีย',1)}
  if(!await ask(`<h2>นำเข้าไฟล์สำรอง</h2><p>มี ${o.books.length} สมุด ${o.pages.length} หน้า สำรองเมื่อ ${date(o.at)}</p><p>โน้ตในเครื่องยังอยู่ครบ หน้าที่ซ้ำกันจะใช้ฉบับที่แก้ล่าสุด</p>${foot('นำเข้า')}`))return;
+ for(const k of META)for(const x of o[k])if(GONE[x.id]){x.mod=Date.now();delete GONE[x.id]}
  const newer=k=>o[k].filter(x=>{const h=get(k,x.id);return !h||x.upd>h.upd}),pg=newer('pages'),ids=new Set(pg.map(p=>p.id));
  const old=(await Promise.all(pg.filter(p=>get('pages',p.id)).map(p=>strokesOf(p.id)))).flat(),oi=D.items.filter(i=>ids.has(i.page)),ni=o.items.filter(i=>ids.has(i.page)),nf=new Set(ni.map(i=>i.file));
  await save(EVERY,t=>{const S=k=>t.objectStore(k);old.forEach(s=>S('strokes').delete(s.id));oi.forEach(i=>S('items').delete(i.id));for(const k of META)(k==='pages'?pg:newer(k)).forEach(x=>S(k).put(x));o.strokes.forEach(s=>ids.has(s.page)&&S('strokes').put(s));ni.forEach(i=>S('items').put(i));files.forEach(x=>nf.has(x.id)&&S('files').put(x))});
- await load();where='home';home();toast(`นำเข้าแล้ว ${pg.length} หน้า`)}
+  await tx(['sync'],t=>t.objectStore('sync').put({id:'gone',list:GONE}));await load();where='home';home();toast(`นำเข้าแล้ว ${pg.length} หน้า`)}
 
 /* ---------- หน้าจด ---------- */
 let cur=null,curTab=null,curBook=null,strokes=[],undo=[],redo=[];
 const P={tool:'pen',ci:0,hi:0,ti:0,ps:1,hs:1,finger:false,pc:['#24598A','#C23D66','#27323D','#2E8B57','#F08A24'],hc:['#F7A8C0','#9AD3F5','#FCE08A','#B5E3A8','#FFC48A'],pw:[2,3.4,6],hw:[16,26,40],font:'anuphan',pt:16};try{Object.assign(P,JSON.parse(localStorage.getItem('mn-prefs')||'{}'))}catch{}
 const keep=()=>{try{localStorage.setItem('mn-prefs',JSON.stringify(P))}catch{}};
 function openBook(b){curBook=get('books',b);const last=get('tabs',curBook.last);openTab(last&&!last.del&&last.book===b?last.id:tabsOf(b)[0]?.id)}
-async function openTab(t){curTab=get('tabs',t)||null;if(curTab&&curBook.last!==t){curBook.last=t;put('books',curBook,0)}const ps=curTab?pagesOf(t):[],l=get('pages',curTab?.last);await openPage((ps.includes(l)?l:ps[0])?.id)}
+async function openTab(t){curTab=get('tabs',t)||null;if(curTab&&curBook.last!==t){curBook.last=t;put('books',curBook,0,1)}const ps=curTab?pagesOf(t):[],l=get('pages',curTab?.last);await openPage((ps.includes(l)?l:ps[0])?.id)}
 async function openPage(i){finish();endText();const p=get('pages',i)||null;sel=null;undo=[];redo=[];
- if(p){curTab=get('tabs',p.tab);curBook=get('books',curTab.book);if(curTab.last!==i){curTab.last=i;put('tabs',curTab,0)}}
+ if(p){curTab=get('tabs',p.tab);curBook=get('books',curTab.book);if(curTab.last!==i){curTab.last=i;put('tabs',curTab,0,1)}}
  const s=p?await strokesOf(i):[];cur=p;strokes=s;strokes.forEach(prep);if(p)loadImgs(itemsOf(i)).then(()=>cur===p&&paint());
  $('#home').hidden=true;$('#edit').hidden=false;if(innerWidth<=860)$('#app').classList.add('noside');
  editor();resize();fit()}
@@ -390,7 +399,7 @@ async function addFiles(l){const p=cur;if(!p)return;let n=0,Y=Math.max(20,(-V.y+
   const fid=id();let ok=true;try{await tx(['files'],t=>t.objectStore('files').put({id:fid,blob}))}catch{ok=false}if(!ok){toast('แนบไฟล์ไม่ได้ พื้นที่ในเครื่องอาจเต็ม',1);break}if(cur!==p)return;
   const w=420,i={id:id(),page:p.id,type:'file',z:Date.now()+n,x:Math.min(PW-w-20,Math.max(40,(W/2-V.x)/V.k-w/2)),y:Y,w,file:fid,name:f.name.slice(0,200),bytes:blob.size};n++;Y+=layout(i).h+14;commitI([],[i]);P.tool='sel';bar();pick([],[i]);paint()}
  if(n)toast(`แนบแล้ว ${n} ไฟล์`)}
-async function fileMenu(i){const rec=await req(db.transaction('files').objectStore('files').get(i.file));if(!rec)return toast('ไม่พบไฟล์นี้ในเครื่อง',1);const f=new File([rec.blob],i.name,{type:rec.blob.type}),sh=!TRIAL&&navigator.canShare?.({files:[f]});
+async function fileMenu(i){let rec=await req(db.transaction('files').objectStore('files').get(i.file));if(!rec&&S.on){toast('กำลังดาวน์โหลดจาก Google Drive');try{rec=await fetchFile(i.file)}catch{}}if(!rec)return toast(S.on?'ยังดาวน์โหลดไฟล์นี้ไม่ได้ ต่อเน็ตแล้วแตะซิงค์ก่อน':'ไม่พบไฟล์นี้ในเครื่อง',1);const f=new File([rec.blob],i.name,{type:rec.blob.type}),sh=!TRIAL&&navigator.canShare?.({files:[f]});
  const r=await ask(`<h2 style="overflow-wrap:anywhere">${esc(i.name)}</h2><p class="small">${fsize(i.bytes)} บันทึกลงเครื่องแล้วเปิดด้วยแอปที่ใช้ประจำ</p><div class="menu"><button value="save">บันทึกลงเครื่อง</button>${sh?'<button value="share">แชร์ไปแอปอื่น</button>':''}<button value="del" class="del">เอาออกจากหน้านี้</button></div>`);if(!r)return;
  if(r.act==='del'){sel=null;const c=get('items',i.id);if(c&&cur?.id===c.page)commitI([c],[]);return}
  try{if(r.act==='share')await navigator.share({files:[f]});else{await saveFile(f,i.name);toast('บันทึกแล้ว อยู่ในโฟลเดอร์ดาวน์โหลด')}}catch(e){if(e?.name!=='AbortError')toast('เปิดไฟล์ไม่สำเร็จ ลองบันทึกลงเครื่องแทน',1)}}
@@ -423,7 +432,7 @@ const clean=s=>({id:s.id,page:s.page,z:s.z,color:s.color,size:s.size,hl:s.hl,pts
 const commitI=(a,b)=>commit([],[],a,b);
 function apply(rem,add,ri,ai){const gi=new Set(ri.map(i=>i.id)),ni=new Set(ai.map(i=>i.id));if(ri.length||ai.length)D.items=D.items.filter(i=>!gi.has(i.id)).concat(ai);
 const g=new Set(rem.map(s=>s.id)),p=cur;strokes=strokes.filter(s=>!g.has(s.id)).concat(add).sort((a,b)=>a.z-b.z);const keepIds=new Set(add.map(s=>s.id));
- p.upd=Date.now();save(['strokes','pages','items'],t=>{const o=t.objectStore('strokes'),q=t.objectStore('items');ri.forEach(i=>ni.has(i.id)||q.delete(i.id));ai.forEach(i=>q.put(i));rem.forEach(s=>keepIds.has(s.id)||o.delete(s.id));add.forEach(s=>o.put(clean(s)));t.objectStore('pages').put(p)});const h=ph;measure();
+ p.upd=Date.now();bump(p);save(['strokes','pages','items'],t=>{const o=t.objectStore('strokes'),q=t.objectStore('items');ri.forEach(i=>ni.has(i.id)||q.delete(i.id));ai.forEach(i=>q.put(i));rem.forEach(s=>keepIds.has(s.id)||o.delete(s.id));add.forEach(s=>o.put(clean(s)));t.objectStore('pages').put(p)});const h=ph;measure();
  // เพิ่มเส้นปากกาเส้นเดียว: วาดทับเฉพาะเส้นนั้น หน้าที่เขียนแน่นจึงไม่หน่วง
  if(!rem.length&&!ri.length&&!ai.length&&add.length===1&&!add[0].hl&&h===ph&&!q0){g0.setTransform(R*V.k,0,0,R*V.k,R*V.x,R*V.y);ink(g0,add);top()}else paint()}
 function commit(rem,add,ri=[],ai=[]){if(!rem.length&&!add.length&&!ri.length&&!ai.length)return;apply(rem,add,ri,ai);undo.push([rem,add,ri,ai]);if(undo.length>200)undo.shift();redo=[];bar()}
@@ -486,13 +495,13 @@ addEventListener('keydown',e=>{if(!cur||dlg.open||e.target.matches('input,textar
 const next=l=>l.length?Math.max(...l.map(x=>x.ord))+1:0;
 const mk=(k,o)=>{o={id:id(),made:Date.now(),...o};return put(k,o).then(()=>o)};
 const newPage=t=>mk('pages',{tab:t,name:'หน้าใหม่ '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'short'}),paper:(cur&&cur.paper)||'line',ord:next(pagesOf(t))});
-async function shift(k,l,o,d){const i=l.indexOf(o),j=i+d;if(j<0||j>=l.length)return;l.splice(j,0,l.splice(i,1)[0]);l.forEach((x,n)=>x.ord=n);await save([k],t=>l.forEach(x=>t.objectStore(k).put(x)))}
+async function shift(k,l,o,d){const i=l.indexOf(o),j=i+d;if(j<0||j>=l.length)return;l.splice(j,0,l.splice(i,1)[0]);l.forEach((x,n)=>{if(x.ord!==n){x.ord=n;bump(x)}});await save([k],t=>l.forEach(x=>t.objectStore(k).put(x)))}
 const refresh=()=>$('#edit').hidden?home():editor();
 const trash=(k,o)=>{o.del=Date.now();return put(k,o,0)};
 const A={
  go:v=>{where=v;if(v==='search')F.tag='';home();if(v==='search'&&matchMedia('(pointer:fine)').matches)$('#q').focus()},
  tagGo:v=>{Object.assign(F,{q:'',kind:'',book:'',days:'',tag:v});where='search';home()},kind:v=>{F.kind=v;home()},hit:v=>{if(F.at===v||!$('#prev').offsetWidth)return openPage(v);F.at=v;results()},
- done(v,e){const i=get('items',v),n=i?.rows.findIndex(r=>r.id===e.dataset.r);if(!(n>=0))return;const o={...i,rows:i.rows.map((r,k)=>k===n?{...r,done:true}:r)},p=get('pages',i.page);D.items=D.items.map(x=>x===i?o:x);p.upd=Date.now();save(['items','pages'],t=>{t.objectStore('items').put(o);t.objectStore('pages').put(p)});home();toast('ทำเสร็จแล้ว')},
+ done(v,e){const i=get('items',v),n=i?.rows.findIndex(r=>r.id===e.dataset.r);if(!(n>=0))return;const o={...i,rows:i.rows.map((r,k)=>k===n?{...r,done:true}:r)},p=get('pages',i.page);D.items=D.items.map(x=>x===i?o:x);p.upd=Date.now();bump(p);save(['items','pages'],t=>{t.objectStore('items').put(o);t.objectStore('pages').put(p)});home();toast('ทำเสร็จแล้ว')},
  addRow(){$('#rows').insertAdjacentHTML('beforeend',rowHtml({id:id(),t:''}));$('#rows').lastElementChild.querySelector('[type=text]').focus()},delRow:(v,e)=>e.closest('.cr').remove(),image:()=>cur&&$('#img').click(),attach:()=>cur&&$('#att').click(),style:()=>styleAsk(),
  async tags(){if(!cur)return;const p=cur,l=D.tags.filter(t=>!t.del),r=await ask(`<h2>แท็กของหน้านี้</h2><div>${l.map(t=>`<label class="tk"><input type="checkbox" name="many" value="${t.id}" ${p.tags?.includes(t.id)?'checked':''}><i style="width:16px;height:16px;border-radius:5px;background:${TAGC[t.color]}"></i>${esc(t.name)}</label>`).join('')}</div><label>เพิ่มแท็กใหม่<input type="text" name="name" maxlength="30" autocomplete="off"></label>${foot()}`);if(!r)return;const n=r.name.trim();p.tags=r.many;if(n){const t=l.find(x=>x.name===n)||await mk('tags',{name:n,color:D.tags.length%TAGC.length});if(!p.tags.includes(t.id))p.tags.push(t.id)}await put('pages',p);editor()},
  async tagMenu(v){const t=get('tags',v),r=await ask(`<h2>จัดการแท็ก</h2>${nameBox(t.name,'ชื่อแท็ก')}<div class="foot"><button class="pill red" value="del" formnovalidate>ลบแท็ก</button><button class="pill main" value="ok">บันทึก</button></div>`);if(!r)return;if(r.act==='del'){t.del=Date.now();F.tag='';toast('ลบแท็กแล้ว หน้าโน้ตยังอยู่ครบ')}else if(r.name.trim())t.name=r.name.trim();await put('tags',t);home()},
@@ -515,6 +524,7 @@ const A={
  selDel(){if(!sel)return;const l=strokes.filter(s=>sel.ids.has(s.id)),i=itemsOf(cur.id).filter(i=>sel.its.has(i.id));sel=null;commit(l,[],i,[])},selNo(){sel=null;paint()},
  async restore(v,e){const k=e.dataset.k,o=get(k,v);const up=[[k,o]];if(k==='pages'){const t=get('tabs',o.tab);up.push(['tabs',t],['books',get('books',t.book)])}if(k==='tabs')up.push(['books',get('books',o.book)]);for(const[a,b]of up)if(b?.del){delete b.del;await put(a,b,0)}home();toast('กู้คืนแล้ว')},
  async emptyBin(){if(await sure('ลบถาวรทั้งหมด','ทุกอย่างในถังขยะจะหายไปและกู้คืนไม่ได้','ลบถาวร')){await purge(KINDS.flatMap(k=>D[k].filter(x=>x.del).map(o=>[k,o])));home()}},
+ sync:()=>sync(1),link:()=>link(),unlink:()=>unlink(),
  backup,pick:()=>$('#file').click()};
 async function rename(k,o,n){const r=await ask(`<h2>แก้ไข${n}</h2>${nameBox(o.name,'ชื่อ'+n)}${colorBox(o.color)}${foot()}`);if(r&&r.name.trim()){o.name=r.name.trim();o.color=+r.color;await put(k,o)}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.v,b)});
@@ -542,11 +552,99 @@ async function pdfAsk(){if(!cur)return;finish();endText();const ps=pagesOf(curTa
   const a=await ask(`<h2>PDF พร้อมแล้ว</h2><p>${esc(name)}.pdf, A4 จำนวน ${j.length} แผ่น, ${(b.size/1048576).toFixed(1)} MB</p><div class="foot"><button class="pill" value="no">ปิด</button>${sh?'<button class="pill" value="share">แชร์</button>':''}<button class="pill main" value="ok">บันทึก</button></div>`);
   if(a?.act==='share')await navigator.share({files:[f],title:name}).catch(e=>{if(e.name!=='AbortError')throw e});else if(a){await saveFile(b,name+'.pdf');toast('บันทึก PDF แล้ว')}}catch{toast('สร้างหรือบันทึก PDF ไม่สำเร็จ',1)}}
 
+/* ---------- ซิงค์กับ Google Drive ----------
+ หนึ่งหน้า = หนึ่งไฟล์ใน Drive, สมุด/แท็บ/แท็ก รวมในไฟล์สารบัญ
+ SY เก็บว่าแต่ละหน้าซิงค์ล่าสุดที่เวลาแก้ไขใด ใช้แยกว่าแก้ฝั่งไหน ถ้าแก้ทั้งสองฝั่งจะเก็บไว้ทั้งคู่ */
+const API='https://www.googleapis.com/drive/v3/files',UP='https://www.googleapis.com/upload/drive/v3/files',SCOPE='https://www.googleapis.com/auth/drive.file',FOLDER='application/vnd.google-apps.folder';
+let token=null,busy=false,again=false,timer=0,LIST=[];
+const keepS=()=>{try{localStorage.setItem('mn-sync',JSON.stringify({on:S.on,mail:S.mail,last:S.last,root:S.root}))}catch{}};
+const keepT=()=>{try{token?localStorage.setItem('mn-token',JSON.stringify(token)):localStorage.removeItem('mn-token')}catch{}};
+const tokenOk=()=>token&&token.exp>Date.now()+60000;
+const dirty=p=>SY.get(p.id)?.mod!==modOf(p);
+const sig=()=>[...['books','tabs','tags'].flatMap(k=>D[k].map(x=>x.id+':'+modOf(x))),...Object.keys(GONE)].sort().join();
+const waiting=()=>D.pages.filter(dirty).length+(SY.get('index')?.sig!==sig()?1:0);
+function syncText(){if(busy)return S.msg||'กำลังซิงค์';const n=waiting();if(S.err)return S.err;if(!navigator.onLine)return n?`ไม่มีเน็ต รอส่ง ${n} รายการ`:'ไม่มีเน็ต บันทึกในเครื่องแล้ว';if(!tokenOk())return n?`รอส่ง ${n} รายการ แตะเพื่อซิงค์`:'แตะเพื่อซิงค์';return n?`รอส่ง ${n} รายการ`:'ซิงค์แล้ว'}
+function later(ms=10000){if(!S.on||busy)return;clearTimeout(timer);timer=setTimeout(()=>sync(),ms)}
+let gis;const loadGis=()=>gis??=new Promise((ok,no)=>{if(self.google?.accounts?.oauth2)return ok();const x=document.createElement('script');x.src='https://accounts.google.com/gsi/client';x.onload=()=>ok();x.onerror=()=>{gis=null;no(Error('net'))};document.head.append(x)});
+async function auth(){await loadGis();token=await new Promise((ok,no)=>{const c=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,prompt:S.mail?'':'select_account',...(S.mail?{login_hint:S.mail}:{}),callback:t=>t.error||!google.accounts.oauth2.hasGrantedAllScopes(t,SCOPE)?no(Error('denied')):ok({v:t.access_token,exp:Date.now()+t.expires_in*1000}),error_callback:e=>no(Error(e.type))});c.requestAccessToken()});
+ const me=(await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)')).user.emailAddress;
+ if(S.mail&&S.mail!==me){token=null;keepT();throw Error('account')}S.mail=me;keepT();keepS()}
+async function api(u,o={},raw){for(let n=0;;n++){if(!token)throw Error('auth');let r;try{r=await fetch(u,{...o,headers:{...o.headers,Authorization:'Bearer '+token.v}})}catch(e){if(n<2&&navigator.onLine){await new Promise(z=>setTimeout(z,800*2**n));continue}throw Error('net')}
+  if(r.ok)return raw?r:r.status===204?null:r.json();if(r.status===401){token=null;keepT();throw Error('auth')}
+  const b=await r.text().catch(()=>'');if(/storageQuotaExceeded/.test(b))throw Error('full');if((r.status===429||r.status>=500||/[rR]ateLimitExceeded/.test(b))&&n<4){await new Promise(z=>setTimeout(z,1000*2**n+Math.random()*500));continue}const e=Error('http '+r.status);e.status=r.status;throw e}}
+async function upload(fid,meta,blob,q=''){const url=(fid?UP+'/'+fid:UP)+'?fields=id,parents'+q,method=fid?'PATCH':'POST';
+ if(blob.size<4e6){const b='mn'+id(),h={'Content-Type':'multipart/related; boundary='+b};return api(url+'&uploadType=multipart',{method,headers:h,body:new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type||'application/octet-stream'}\r\n\r\n`,blob,`\r\n--${b}--`])})}
+ const s=await api(url+'&uploadType=resumable',{method,headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':blob.type||'application/octet-stream'},body:JSON.stringify(meta)},1);return api(s.headers.get('Location'),{method:'PUT',body:blob})}
+const json=(u,method,o)=>api(u,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+const props=(mn,i,x)=>({app:'my-notebook',mn,id:i,...x});
+async function folder(mn,i,name,parent){let f=LIST.filter(x=>x.appProperties.mn===mn&&x.appProperties.id===i).sort((a,b)=>a.createdTime.localeCompare(b.createdTime))[0];
+ if(!f){f=await json(API+'?fields=id,name,parents,appProperties,createdTime','POST',{name,mimeType:FOLDER,appProperties:props(mn,i),...(parent?{parents:[parent]}:{})});LIST.push(f)}else if(f.name!==name&&mn==='book'){await json(API+'/'+f.id,'PATCH',{name});f.name=name}return f.id}
+const media=f=>api(API+'/'+f+'?alt=media',{},1);
+const safe=n=>n.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,100)||'ไม่มีชื่อ';
+const remember=o=>{SY.set(o.id,o);return tx(['sync'],t=>t.objectStore('sync').put(o))};
+function setRec(k,o){const h=get(k,o.id);if(!h){D[k].push(o);return o}const{last}=h;for(const x of Object.keys(h))delete h[x];return Object.assign(h,o,last?{last}:{})}
+const bare=({last,...o})=>o;
+const pool=async(l,f,n=4)=>{const q=[...l];await Promise.all(Array.from({length:n},async()=>{while(q.length)await f(q.shift())}))};
+async function fetchFile(i){if(!tokenOk())throw Error('auth');const f=LIST.find(x=>x.appProperties.mn==='file'&&x.appProperties.id===i)||(await api(API+'?fields=files(id,mimeType)&q='+encodeURIComponent(`appProperties has { key='id' and value='${i.replace(/[^\w-]/g,'')}' } and trashed=false`))).files[0];if(!f)throw Error('missing');const b=await(await media(f.id)).blob(),rec={id:i,blob:new Blob([b],{type:f.mimeType||b.type})};await tx(['files'],t=>t.objectStore('files').put(rec));return rec}
+const ERR={net:'ต่อเน็ตไม่ได้ จะลองใหม่เอง',auth:'แตะเพื่อซิงค์',denied:'ยังไม่ได้รับอนุญาต แตะเพื่อลองใหม่',popup_closed:'ยังไม่ได้ซิงค์ แตะเพื่อลองใหม่',popup_failed_to_open:'เบราว์เซอร์กันหน้าต่างล็อกอินไว้ อนุญาต pop-up แล้วลองใหม่',account:'เลือกคนละบัญชีกับที่เชื่อมไว้ แตะเพื่อลองใหม่',full:'Google Drive เต็ม'};
+async function sync(manual){if(!S.on)return;if(busy){again=true;return}if(!navigator.onLine){stat();if(manual)toast('ไม่มีเน็ต โน้ตบันทึกในเครื่องแล้ว จะส่งเมื่อต่อเน็ต');return}
+ if(!tokenOk()&&!manual){loadGis().catch(()=>{});return stat()}
+ clearTimeout(timer);busy=true;S.err='';S.msg='กำลังซิงค์';stat();let seen=0;
+ try{if(!tokenOk())await auth();do{again=false;seen+=await pass()}while(again&&!now&&!ed);S.last=Date.now();keepS();if(manual)toast('ซิงค์กับ Google Drive แล้ว')}
+ catch(e){S.err=ERR[e.message]||'ซิงค์ไม่สำเร็จ แตะเพื่อลองใหม่';if(manual)toast(S.err,1);if(e.message==='net')later(30000)}
+ busy=false;S.msg='';if(seen&&cur===null&&!dlg.open){if(where==='search')results();else home()}else if(seen&&cur&&document.activeElement!==$('#title'))editor();else if(where==='set'&&!cur)setView();stat();if(S.bad){S.bad=0;toast('มีบางหน้าใน Google Drive อ่านไม่ได้ จึงข้ามไป หน้าอื่นซิงค์ครบ',1)}if(!S.err&&(again||waiting()))later(3000)}
+async function pass(){let seen=0;LIST=[];let pt='';do{const r=await api(API+'?pageSize=1000&spaces=drive&fields=nextPageToken,files(id,name,mimeType,parents,appProperties,createdTime)&q='+encodeURIComponent("appProperties has { key='app' and value='my-notebook' } and trashed=false")+(pt?'&pageToken='+encodeURIComponent(pt):''));LIST.push(...r.files.filter(f=>f.appProperties));pt=r.nextPageToken}while(pt);
+ const root=await folder('root','root','My Notebook');S.root=root;keepS();
+ // สารบัญ: รวมทีละรายการ ฉบับที่แก้ล่าสุดชนะ
+ const ix=LIST.filter(f=>f.appProperties.mn==='index').sort((a,b)=>a.createdTime.localeCompare(b.createdTime));let same=ix.length===1;
+ for(const f of ix){const o=await(await media(f.id)).json();if(!o||!['books','tabs','tags'].every(k=>Array.isArray(o[k])&&o[k].every(x=>x&&typeof x.id==='string'&&typeof x.name==='string')))throw Error('http index');
+  for(const[i,t]of Object.entries(o.gone||{}))if(!GONE[i]){const p=get('pages',i),x=p||['books','tabs'].map(k=>get(k,i)).find(Boolean);if(x&&modOf(x)>t)continue;if(p&&!p.del&&dirty(p)){await put('pages',p,0);continue}GONE[i]=t;seen++}
+  const ch=[];for(const k of['books','tabs','tags'])for(const x of o[k]){if(GONE[x.id]){if(modOf(x)<=GONE[x.id])continue;delete GONE[x.id]}const h=get(k,x.id);if(!h||modOf(x)>modOf(h))ch.push([k,setRec(k,x)])}
+  if(ch.length){seen+=ch.length;await tx(['books','tabs','tags'],t=>ch.forEach(([k,x])=>t.objectStore(k).put(x)))}
+  const g=k=>new Set(D[k].filter(x=>GONE[x.id]).map(x=>x.id)),b=g('books'),t=g('tabs'),p=g('pages');if(b.size+t.size+p.size){if(cur&&p.has(cur.id)){finish();endText();cur=null;where='home'}await removeIds(b,t,p)}
+  same=same&&o.sig===sig()}
+ const s1=sig();if(!same){const o={app:'my-notebook',v:1,sig:s1,books:D.books.map(bare),tabs:D.tabs.map(bare),tags:D.tags,gone:GONE};await upload(ix[0]?.id,{name:'สารบัญ (อย่าลบ).json',appProperties:props('index','index'),...(ix[0]?{}:{parents:[root]})},new Blob([JSON.stringify(o)],{type:'application/json'}));for(const f of ix.slice(1))await json(API+'/'+f.id,'PATCH',{trashed:true})}
+ if(SY.get('index')?.sig!==s1||!same)await remember({id:'index',sig:s1});await tx(['sync'],t=>t.objectStore('sync').put({id:'gone',list:GONE}));
+ // หน้า
+ const R=new Map;for(const f of LIST)if(f.appProperties.mn==='page'){const h=R.get(f.appProperties.id);if(!h||+f.appProperties.mod>+h.appProperties.mod)R.set(f.appProperties.id,f)}
+ const up=[],down=[];for(const[i,f]of R){if(GONE[i]&&+f.appProperties.mod>GONE[i])delete GONE[i];if(GONE[i]){await json(API+'/'+f.id,'PATCH',{trashed:true});continue}const p=get('pages',i),rm=+f.appProperties.mod,base=SY.get(i)?.mod;
+  if(!p)down.push(f);else if(rm===modOf(p)){if(base!==rm)await remember({id:i,mod:rm})}else if(rm===base)up.push(p);else if(modOf(p)===base)down.push(f);else down.push(Object.assign(f,{clash:1}))}
+ D.pages.forEach(p=>{if(!R.has(p.id))up.push(p)});const total=up.length+down.length;let n=0;const tickN=()=>{S.msg=`กำลังซิงค์ ${++n}/${total}`;stat()};
+ await pool(down,async f=>{const i=f.appProperties.id;if(cur?.id===i&&(now||ed)){again=true;return}const o=await(await media(f.id)).json();if(o?.page?.id!==i||!Array.isArray(o.strokes)||!o.strokes.every(s=>okStroke(s)&&s.page===i)||!Array.isArray(o.items)||!o.items.every(x=>okItem(x)&&x.page===i)){S.bad=1;return}
+  if(cur?.id===i&&(now||ed)){again=true;return}let p=get('pages',i);if(p&&!f.clash&&dirty(p)){again=true;return}
+  if(p&&f.clash){if(o.page.del&&!p.del){await remember({id:i,mod:modOf(o.page)});again=true;return}if(!p.del)await copyPage(p)}
+  await takePage(o);seen++;tickN()});
+ const folders={};for(const p of up){const b=get('tabs',p.tab)?.book;if(b&&get('books',b)&&!folders[b])folders[b]=await folder('book',b,safe(get('books',b).name),root)}
+ await pool(up,async p=>{const snap=await readPage(p.id);if(!snap)return;const i=p.id,f=R.get(i),par=folders[get('tabs',snap.page.tab)?.book]||root;
+  if(f){const g=await api(API+'/'+f.id+'?fields=appProperties,parents,trashed');if(+g.appProperties.mod!==SY.get(i)?.mod){again=true;return}f.parents=g.parents}
+  const meta={name:safe(snap.page.name)+'.mnpage',appProperties:props('page',i,{mod:String(modOf(snap.page))}),...(f?{}:{parents:[par]})};
+  const mv=f&&!f.parents?.includes(par)?`&addParents=${par}&removeParents=${(f.parents||[]).join()}`:'';
+  await upload(f?.id,meta,new Blob([JSON.stringify(snap)],{type:'application/json'}),mv);await remember({id:i,mod:modOf(snap.page)});tickN()});
+ // รูปและไฟล์แนบ
+ const have=new Set(LIST.filter(f=>f.appProperties.mn==='file').map(f=>f.appProperties.id)),loc=new Set(await req(db.transaction('files').objectStore('files').getAllKeys())),refs=new Map(D.items.filter(i=>i.file).map(i=>[i.file,i]));
+ const send=[...refs.keys()].filter(i=>loc.has(i)&&!have.has(i));if(send.length){const d=await folder('files','files','รูปและไฟล์แนบ',root);let k=0;for(const i of send){S.msg=`กำลังส่งไฟล์ ${++k}/${send.length}`;stat();const rec=await req(db.transaction('files').objectStore('files').get(i)),it=refs.get(i);if(rec)await upload(null,{name:it.type==='file'?safe(it.name):`รูป ${new Date(it.z).toLocaleString('sv-SE').replace(/:/g,'.')}.jpg`,appProperties:props('file',i),parents:[d]},rec.blob)}}
+ const want=[...refs.values()].filter(i=>i.type==='img'&&!loc.has(i.file)&&have.has(i.file));await pool(want,async i=>{await fetchFile(i.file);seen++},3);if(want.length&&cur){await loadImgs(itemsOf(cur.id));paint()}
+ await rescue();return seen}
+async function readPage(i){const t=db.transaction(['pages','items','strokes']),[p,it,st]=await Promise.all([req(t.objectStore('pages').get(i)),req(t.objectStore('items').getAll()),req(t.objectStore('strokes').index('page').getAll(i))]);return p&&{v:1,page:p,items:it.filter(x=>x.page===i),strokes:st}}
+async function takePage(o){const i=o.page.id,old=(await strokesOf(i)).map(s=>s.id),oi=itemsOf(i).map(x=>x.id),m=modOf(o.page);
+ await tx(['pages','items','strokes','sync'],t=>{const S1=t.objectStore('strokes'),I=t.objectStore('items');old.forEach(x=>S1.delete(x));oi.forEach(x=>I.delete(x));o.strokes.forEach(x=>S1.put(x));o.items.forEach(x=>I.put(x));t.objectStore('pages').put(o.page);t.objectStore('sync').put({id:i,mod:m})});
+ SY.set(i,{id:i,mod:m});D.items=D.items.filter(x=>x.page!==i).concat(o.items);const p=setRec('pages',o.page);
+ if(cur===p){if(p.del||!alive(p)){cur=null;sel=null;where='home';home();toast('หน้านี้ถูกลบจากอีกเครื่อง')}else{const v={...V};sel=null;undo=[];redo=[];strokes=await strokesOf(i);strokes.forEach(prep);await loadImgs(itemsOf(i));measure();V=v;paint();toast('อัปเดตหน้านี้จากอีกเครื่องแล้ว')}}}
+async function copyPage(p){const n=id(),s=await readPage(p.id),q={...s.page,id:n,name:`${s.page.name} (ฉบับเครื่องนี้ ${new Date().toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})`,ord:s.page.ord+.5,mod:Date.now()},it=s.items.map(x=>({...x,id:id(),page:n}));
+ await tx(['pages','items','strokes'],t=>{t.objectStore('pages').put(q);it.forEach(x=>t.objectStore('items').put(x));s.strokes.forEach(x=>t.objectStore('strokes').put({...x,id:id(),page:n}))});D.pages.push(q);D.items.push(...it);again=true;toast(`"${p.name}" ถูกแก้จากสองเครื่อง เก็บไว้ให้ทั้งสองฉบับ`,1)}
+async function rescue(){const l=D.pages.filter(p=>!p.del&&!get('tabs',p.tab));const lt=D.tabs.filter(t=>!t.del&&!get('books',t.book));if(!l.length&&!lt.length)return;let b=get('books','rescue');if(!b||b.del){b=b||{id:'rescue',made:Date.now()};delete b.del;Object.assign(b,{name:'หน้าที่กู้คืน',color:5,ord:next(D.books)});await put('books',b)}
+ for(const t of lt){t.book='rescue';await put('tabs',t)}if(l.length){let t=get('tabs','rescue-tab');if(!t||t.del||t.book!=='rescue'){t=t||{id:'rescue-tab',made:Date.now()};delete t.del;Object.assign(t,{name:'กู้คืน',color:1,ord:99,book:'rescue'});await put('tabs',t)}for(const p of l){p.tab=t.id;await put('pages',p,0)}}delete GONE.rescue;delete GONE['rescue-tab'];again=true}
+async function link(){S.on=true;S.mail='';S.err='';await sync(1);if(!token){S.on=false;S.err='';stat()}keepS();if(!cur&&where==='set')setView()}
+async function unlink(){if(!await ask(`<h2>เลิกเชื่อม Google Drive</h2><p>โน้ตในเครื่องนี้และใน Google Drive ยังอยู่ครบ แต่จะไม่ซิงค์กันอีก</p>${foot('เลิกเชื่อม','red')}`))return;const t=token;Object.assign(S,{on:false,mail:'',root:'',last:0,err:''});token=null;keepT();keepS();SY.clear();await tx(['sync'],x=>{x.objectStore('sync').clear();x.objectStore('sync').put({id:'gone',list:GONE})});try{if(t){await loadGis();google.accounts.oauth2.revoke(t.v)}}catch{}home()}
+addEventListener('online',()=>{S.err='';stat();later(1000)});addEventListener('offline',()=>stat());document.addEventListener('visibilitychange',()=>{if(!document.hidden)later(800);else if(waiting())sync()});setInterval(()=>{if(!document.hidden&&tokenOk())sync();else if(S.on)stat()},90000);
+
 /* ---------- เริ่ม ---------- */
 async function load(){for(const k of[...META,'items'])D[k]=await all(k)}
 async function tidy(){const u=new Set(D.items.map(i=>i.file).filter(Boolean)),k=await req(db.transaction('files').objectStore('files').getAllKeys()),d=k.filter(x=>!u.has(x));if(d.length)await save(['files'],t=>d.forEach(x=>t.objectStore('files').delete(x)))}
-(async()=>{try{db=await openDB();await load()}catch{$('#view').innerHTML='<div class="empty"><b>เปิดที่เก็บข้อมูลในเครื่องไม่ได้</b><p>ปิดโหมดไม่ระบุตัวตน หรือเปิดด้วย Chrome แล้วลองใหม่</p></div>';return}
+(async()=>{try{db=await openDB();await load();for(const x of await all('sync'))x.id==='gone'?GONE=x.list:SY.set(x.id,x);}catch{$('#view').innerHTML='<div class="empty"><b>เปิดที่เก็บข้อมูลในเครื่องไม่ได้</b><p>ปิดโหมดไม่ระบุตัวตน หรือเปิดด้วย Chrome แล้วลองใหม่</p></div>';return}
  const old=KINDS.flatMap(k=>D[k].filter(x=>x.del&&Date.now()-x.del>30*864e5).map(o=>[k,o]));if(old.length)await purge(old);await tidy().catch(()=>{});FONT.then(()=>cur&&paint());
+  try{if(CLIENT_ID.endsWith('.apps.googleusercontent.com'))Object.assign(S,JSON.parse(localStorage.getItem('mn-sync')||'{}'));token=JSON.parse(localStorage.getItem('mn-token')||'null')}catch{}
+ if(S.on&&navigator.onLine){loadGis().catch(()=>{});later(500)}
  navigator.storage?.persist?.().catch(()=>{});stat();home();
  if(!TRIAL&&'serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 }
